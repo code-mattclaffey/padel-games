@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="padel">
+<head>
+<meta charset="utf-8">
+<title>Padel tournament</title>
+<meta name="claude:search" content="A padel tournament organiser in the Americano style, with an dark indoor padel club theme, where cartoon players rally in the background, and a snowy Christmas theme chosen from a dropdown. A host creates a tournament with a number of courts, points per game and games; players join by link and choose a cartoon avatar; the app draws rotating partners and rests. A TV view shows blue padel courts seen from above, with click-to-score and an animated live leaderboard.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Run an Americano padel tournament for 4 to 13 players: rotating partners, a fair draw, live scores and a leaderboard. Players join by QR code.">
+<meta name="theme-color" content="#22262e">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Padel tournament">
+<meta property="og:title" content="Padel tournament">
+<meta property="og:description" content="New partner every game, one champion at the end.">
+<meta property="og:image" content="icons/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="A lime padel bat on a blue court">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="favicon.ico" sizes="48x48">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="apple-mobile-web-app-title" content="Padel">
+<link rel="preload" href="fonts/figtree-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/lilita-one-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="scene" aria-hidden="true">
+  <svg id="scene" preserveAspectRatio="xMidYMax slice"></svg>
+  <svg id="actors" preserveAspectRatio="xMidYMax slice"></svg>
+</div>
+<canvas id="snow" aria-hidden="true"></canvas>
+<svg class="lights" id="lights" aria-hidden="true" height="46"></svg>
+<div id="app"></div>
+<noscript>Turn on JavaScript to run or join a padel tournament.</noscript>
+<dialog id="dlg"></dialog>
+<div id="toast" role="status"></div>
+<script src="config.js"></script>
+<script src="themes.js"></script>
+<script src="avatars.js"></script>
+<script src="rally.js"></script>
+<script src="schedule.js"></script>
+<script src="store.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
