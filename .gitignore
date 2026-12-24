@@ -4,3 +4,7 @@ node_modules/
 .netlify/
 *.log
 .env*
+!.env.example
+
+# Made from environment variables by scripts/write-config.mjs
+config.js

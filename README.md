@@ -8,14 +8,16 @@ A static site: no build step. It uses the Firebase project `padel-tournament-cmc
 python3 -m http.server 5173 --bind 127.0.0.1
 ```
 
-Open http://localhost:5173. This uses the live database. To work offline in one browser, set `window.FIREBASE_CONFIG = null` in `config.js`.
+Open http://localhost:5173. This uses the live database. The Firebase settings are environment variables. Copy `.env.example` to `.env`, fill it in, then run `node --env-file=.env scripts/write-config.mjs` to make `config.js`. Neither file is committed. Without `config.js` the app runs in preview mode, in one browser.
 
 ## Go live
 
 1. After changing `database.rules.json`, publish it with `firebase deploy --only database`.
 2. The site is https://padel-games.netlify.app. If the address changes, update it in `index.html`, `robots.txt` and `sitemap.xml`.
 
-The Firebase web config is safe to publish. The rules are what protect the data: only the browser that created a tournament can score it, and players can only add or change themselves before it starts.
+On Netlify, `scripts/write-config.mjs` writes `config.js` from `FIREBASE_API_KEY`, `FIREBASE_AUTH_DOMAIN`, `FIREBASE_DATABASE_URL`, `FIREBASE_PROJECT_ID` and `FIREBASE_APP_ID`.
+
+Browsers have to download the Firebase web config, so it is visible on the live site. The rules are what protect the data: only the browser that created a tournament can score it, and players can only add or change themselves before it starts.
 
 ## Good to know
 
