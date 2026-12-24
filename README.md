@@ -13,7 +13,7 @@ Open http://localhost:5173. This uses the live database. To work offline in one 
 ## Go live
 
 1. After changing `database.rules.json`, publish it with `firebase deploy --only database`.
-2. Deploy the folder to Netlify (drag and drop works), then add the Netlify domain under **Authentication → Settings → Authorised domains**.
+2. The site is https://padel-games.netlify.app. If the address changes, update it in `index.html`, `robots.txt` and `sitemap.xml`.
 
 The Firebase web config is safe to publish. The rules are what protect the data: only the browser that created a tournament can score it, and players can only add or change themselves before it starts.
 
