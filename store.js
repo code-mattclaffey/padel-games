@@ -26,14 +26,19 @@ const localStore = (() => {
 const fireStore = (() => {
   let db;
   const loaded = {}; // a failed script is forgotten, so it can be tried again
-  const load = src => loaded[src] ??= new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => { delete loaded[src]; no(new Error('Could not load Firebase')); }; document.head.append(s); });
+  // The browser refuses a script that does not match its hash. Update these when changing the Firebase version.
+  const HASH = {
+    app: 'sha384-AQ3POAMqIhwS81FrUH95ekxqBZHeP5tG2JfEL3+7GuTtfRLWnrRh32UxwzM+//A9',
+    auth: 'sha384-TnlRYaR4JYz/lpaGuaiU61PjNberSA4vjLjtF+oRC/IkohkJqnWxw5EmDSOt1vA1',
+    database: 'sha384-1/m+A1jVWbD3yiK3/vtFvm1+LjK1WLpSoDY+Kaxppwn/yP9BVSgdHTNQVOjrzUO5'
+  };
+  const load = name => loaded[name] ??= new Promise((ok, no) => { const s = document.createElement('script'); s.src = `https://www.gstatic.com/firebasejs/10.12.2/firebase-${name}-compat.js`; s.integrity = HASH[name]; s.crossOrigin = 'anonymous'; s.onload = ok; s.onerror = () => { delete loaded[name]; no(new Error('Could not load Firebase')); }; document.head.append(s); });
   const ref = id => db.ref('tournaments/' + id);
   return {
     uid: null, now: () => firebase.database.ServerValue.TIMESTAMP,
     async init() {
-      const base = 'https://www.gstatic.com/firebasejs/10.12.2/firebase-';
-      await load(base + 'app-compat.js');
-      await Promise.all([load(base + 'auth-compat.js'), load(base + 'database-compat.js')]);
+      await load('app');
+      await Promise.all([load('auth'), load('database')]);
       if (!firebase.apps.length) firebase.initializeApp(window.FIREBASE_CONFIG);
       await firebase.auth().setPersistence('local');
       // Wait for a saved sign-in first, so a refresh keeps the host as the host.

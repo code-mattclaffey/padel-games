@@ -20,6 +20,15 @@ function fail(e) { console.error(e); toast(/permission/i.test(e?.message + e?.co
 const save = c => store.update(id, c).catch(fail);
 
 /* ---------- Tournament logic ---------- */
+// Anyone can share a tournament link, so never trust what is stored: numbers are forced to be numbers before they reach the page.
+function tidy(t) {
+  if (!t) return t;
+  const num = (v, lo, hi) => Math.max(lo, Math.min(hi, Math.trunc(Number(v)) || 0));
+  for (const k in LIMITS) t[k] = num(t[k], ...LIMITS[k]);
+  t.round = num(t.round, 0, LIMITS.games[1] - 1);
+  for (const k in t.scores || {}) t.scores[k] = { a: num(t.scores[k]?.a, 0, t.points), b: num(t.scores[k]?.b, 0, t.points) };
+  return t;
+}
 const playersOf = t => Object.entries(t.players || {}).map(([pid, p]) => ({ pid, ...p })).sort((a, b) => a.at - b.at || (a.pid < b.pid ? -1 : 1));
 const courtsFor = (t, n) => Math.min(t.courts, Math.floor(n / 4));
 const gamesFor = (t, n) => Math.min(t.games, n === 13 ? 13 : 12);
@@ -260,14 +269,14 @@ function go() {
   render();
   if (!id) return;
   let left = false; stop = () => left = true; // in case they leave before the connection is ready
-  connect().then(() => { if (!left) stop = store.watch(id, v => { T = v; render(); }); }).catch(e => { console.error(e); if (!left) app.innerHTML = '<main class="join"><section class="panel pick"><h1>Could not connect to Firebase</h1><p>Check your connection and refresh. If it keeps happening, check config.js, and that Anonymous sign-in and Realtime Database are switched on.</p></section></main>'; });
+  connect().then(() => { if (!left) stop = store.watch(id, v => { T = tidy(v); render(); }); }).catch(e => { console.error(e); if (!left) app.innerHTML = '<main class="join"><section class="panel pick"><h1>Could not connect to Firebase</h1><p>Check your connection and refresh. If it keeps happening, check config.js, and that Anonymous sign-in and Realtime Database are switched on.</p></section></main>'; });
 }
 addEventListener('hashchange', go);
 
 const cv = $('#snow'), cx = cv.getContext('2d'); let bits = [], dressed = '', rallyTime = 0;
 // Everyone who has joined takes a turn in the background match; regulars fill in until there are four.
 function onCourt() { const all = T ? playersOf(T).slice(0, MAX).map(p => p.avatar) : [], crew = THEMES.padel.crew; return all.length >= 4 ? all : [...all, ...crew].slice(0, 4); }
-const themeNow = () => T ? (THEMES[T.theme] ? T.theme : 'christmas') : draft.theme;
+const themeNow = () => T ? (Object.hasOwn(THEMES, T.theme) ? T.theme : 'christmas') : draft.theme;
 function dress() { // puts the current theme on the page; does nothing if it is already on
   currentTheme = themeNow(); if (dressed === currentTheme) return; dressed = currentTheme;
   document.documentElement.dataset.theme = currentTheme; document.title = THEMES[currentTheme].heading; $('meta[name=theme-color]').content = THEMES[currentTheme].color;
