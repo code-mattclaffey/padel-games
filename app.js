@@ -1,6 +1,8 @@
 const $ = s => document.querySelector(s), app = $('#app'), dlg = $('#dlg');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
-const MAX = 13, LIMITS = { courts: [1, 3], points: [4, 99], games: [1, 13] };
+const LIMITS = { courts: [1, 3], points: [4, 99], games: [1, 13] };
+// The host chooses players; the stored number is games, which is always one fewer.
+const PLAYERS = [4, 13], sizeOf = t => Math.max(PLAYERS[0], Math.min(PLAYERS[1], t.games + 1));
 const recall = (k, d) => { try { return JSON.parse(localStorage.getItem('xp:' + k)) ?? d; } catch { return d; } };
 const keep = (k, v) => { try { localStorage.setItem('xp:' + k, JSON.stringify(v)); } catch {} };
 
@@ -39,11 +41,11 @@ function gameAt(t, r) {
   const seats = [...code].map(ch => parseInt(ch, 16)), playing = seats.map(i => t.seats[i]);
   return { courts: Array.from({ length: c }, (_, i) => playing.slice(i * 4, i * 4 + 4)), rest: t.seats.filter(p => !playing.includes(p)) };
 }
-// Ranked on average points per game, so a rest never costs anyone a place.
-function standings(t, upTo = 99) {
+// Ranked on average points per game, so a rest never costs anyone a place. Can leave one game out.
+function standings(t, without) {
   const s = Object.fromEntries(t.seats.map(p => [p, { pid: p, pts: 0, played: 0, wins: 0 }]));
   for (const k in t.scores || {}) {
-    const [r, c] = k.split('_').map(Number); if (r >= upTo) continue;
+    const [r, c] = k.split('_').map(Number); if (r === without) continue;
     const { a, b } = t.scores[k];
     gameAt(t, r).courts[c].forEach((p, i) => { const f = i < 2 ? a : b, g = i < 2 ? b : a; s[p].pts += f; s[p].played++; if (f > g) s[p].wins++; });
   }
@@ -57,8 +59,8 @@ const face = pid => avatar(T.players[pid].avatar, Math.max(0, (T.seats || player
 const nm = pid => esc(T.players[pid].name);
 
 /* ---------- Pieces ---------- */
-const steppers = v => `<div class="steps">${[['courts', 'Courts'], ['points', 'Points per game'], ['games', 'Games']].map(([k, l]) =>
-  `<div class="step"><span>${l}</span><div><button type="button" data-do="step" data-k="${k}" data-d="-1" aria-label="Fewer: ${l}" ${v[k] <= LIMITS[k][0] ? 'disabled' : ''}>−</button><output>${v[k]}</output><button type="button" data-do="step" data-k="${k}" data-d="1" aria-label="More: ${l}" ${v[k] >= LIMITS[k][1] ? 'disabled' : ''}>+</button></div></div>`).join('')}</div>`;
+const steppers = v => `<div class="steps">${[['players', 'Players', sizeOf(v), PLAYERS], ['courts', 'Courts', v.courts, LIMITS.courts], ['points', 'Points per game', v.points, LIMITS.points]].map(([k, l, now, [lo, hi]]) =>
+  `<div class="step"><span>${l}</span><div><button type="button" data-do="step" data-k="${k}" data-d="-1" aria-label="Fewer: ${l}" ${now <= lo ? 'disabled' : ''}>−</button><output>${now}</output><button type="button" data-do="step" data-k="${k}" data-d="1" aria-label="More: ${l}" ${now >= hi ? 'disabled' : ''}>+</button></div></div>`).join('')}</div>`;
 
 const picker = (code) => {
   const [ch, tone] = castAs(code, currentTheme).split('-'), hasTone = THEMES[currentTheme].cast.find(c => c.id === ch)?.tones;
@@ -72,7 +74,7 @@ const themePicker = v => `<label class="field theme">Theme<select id="theme">${O
 
 const NAUGHTY = 3; let showAll = false;
 function board(title) {
-  const now = standings(T), any = now.some(p => p.played), before = T.round && T.status === 'live' ? standings(T, T.round) : null;
+  const now = standings(T), any = now.some(p => p.played), before = T.status === 'live' ? standings(T, T.round) : null;
   const lastAvg = now.at(-1).pos, all = now.every(p => p.played), canCut = T.status === 'live' && all && now.length >= 8, cut = canCut && !showAll;
   const shown = cut ? now.slice(0, -NAUGHTY) : now, bad = now.slice(-NAUGHTY);
   return `<section class="board"><h2>${title}</h2><div class="hd"><span>Player</span><span>Total</span><span>Avg</span></div><ol class="rows">${shown.map(p => {
@@ -95,14 +97,15 @@ function court(r, c, four) {
 function home() {
   const last = recall('last', null);
   return `<main class="home"><div class="hero"><h1>${THEMES[currentTheme].heading}</h1><p>New partner every game, one champion at the end.</p><div class="crew">${THEMES[currentTheme].crew.map((a, i) => `<span>${avatar(a, i)}</span>`).join('')}</div></div>
-  <form class="panel" data-form="create"><label class="field">Tournament name<input id="tname" data-keep maxlength="40" value="${esc(draft.name)}" required></label>${themePicker(draft.theme)}${steppers(draft)}
+  <form class="panel" data-form="create"><label class="field">Tournament name<input id="tname" data-keep maxlength="40" value="${esc(draft.name)}" required></label>${themePicker(draft.theme)}${steppers(draft)}<p class="note">${plan(sizeOf(draft), courtsFor(draft, sizeOf(draft)))}</p>
   <button class="btn">Create tournament</button>${last ? `<button type="button" class="link" data-do="resume">Carry on with ${esc(last.name)}</button>` : ''}</form></main>`;
 }
 
+const plan = (n, c) => `${n} players on ${c} court${c > 1 ? 's' : ''}, ${n - 1} games. ${n - c * 4 ? `${n - c * 4} rest${n - c * 4 > 1 ? '' : 's'} each game.` : 'Nobody rests.'}`;
 function lobby() {
-  const ps = playersOf(T), n = Math.min(ps.length, MAX), c = courtsFor(T, n), g = gamesFor(T, n), rest = n - c * 4;
+  const MAX = sizeOf(T), ps = playersOf(T), n = Math.min(ps.length, MAX), c = courtsFor(T, n);
   let sum = `Add ${4 - n} more to start.`;
-  if (n >= 4) sum = `${n} players on ${c} court${c > 1 ? 's' : ''}, ${g} games. ${rest ? `${rest} rest${rest > 1 ? '' : 's'} each game.` : 'Nobody rests.'}${T.courts > c ? ` You need ${(c + 1) * 4} players to fill another court.` : ''}${n === 13 && c === 3 && g === 12 ? ' Play 13 games and everyone rests exactly once.' : ''}`;
+  if (n >= 4) sum = plan(n, c) + (T.courts > c ? ` You need ${(c + 1) * 4} players to fill another court.` : '');
   const url = location.href.split('#')[0] + '#' + id;
   return `<main class="lobby"><header><div><h1>${esc(T.name)}</h1><p>${sum}</p></div><button class="btn" data-do="start" ${n < 4 ? 'disabled' : ''}>Start tournament</button></header>
   <div class="lob"><div class="side"><section class="panel"><h2>Join in</h2>${LIVE ? `<div id="qr"></div><p class="url">${esc(url.replace(/^https?:\/\//, ''))}</p><button class="btn alt" data-do="copy" data-v="${esc(url)}">Copy link</button>`
@@ -113,18 +116,29 @@ function lobby() {
 }
 
 function join() {
-  const ps = playersOf(T), i = ps.findIndex(p => p.pid === myId()), me = ps[i];
-  if (me && !editing) return `<main class="join"><h1>${esc(T.name)}</h1><section class="panel pick"><div class="you"><span>${avatar(me.avatar, i)}</span><div><h2>${i < MAX ? `You’re in, ${esc(me.name)}` : 'You’re on the reserve list'}</h2><p class="note">${i < MAX ? 'Watch the TV for your first court.' : 'All 13 places are taken. You move up if someone drops out.'}</p></div></div><div class="acts"><button class="link" data-do="leave">Leave</button><button class="btn alt" data-do="editme">Change name or character</button></div></section>
+  const MAX = sizeOf(T), ps = playersOf(T), i = ps.findIndex(p => p.pid === myId()), me = ps[i];
+  if (me && !editing) return `<main class="join"><h1>${esc(T.name)}</h1><section class="panel pick"><div class="you"><span>${avatar(me.avatar, i)}</span><div><h2>${i < MAX ? `You’re in, ${esc(me.name)}` : 'You’re on the reserve list'}</h2><p class="note">${i < MAX ? 'Watch the TV for your first court.' : `All ${MAX} places are taken. You move up if someone drops out.`}</p></div></div><div class="acts"><button class="link" data-do="leave">Leave</button><button class="btn alt" data-do="editme">Change name or character</button></div></section>
   <section class="panel"><h2 style="margin-bottom:14px">Who’s playing</h2><div class="guests">${ps.map((p, j) => `<div class="guest ${j >= MAX ? 'res' : ''}"><span>${avatar(p.avatar, j)}</span><span>${esc(p.name)}</span></div>`).join('')}</div></section></main>`;
   return `<main class="join"><h1>${esc(T.name)}</h1><form class="panel pick" data-form="join"><label class="field">Your name<input id="jname" data-keep maxlength="18" value="${esc(mine.name)}" autocomplete="given-name" required></label>${picker(mine.avatar)}<button class="btn">${me ? 'Save changes' : 'Join tournament'}</button></form></main>`;
 }
 
+// Every game in a row, so the host can jump ahead while someone is late and come back later.
+function gameStrip(r, total) {
+  const tick = '<svg class="tick" viewBox="0 0 20 20" aria-hidden="true"><path d="M4 11l4 4 8-10" fill="none" stroke="currentColor" stroke-width="3.500" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  return `<nav class="games" aria-label="Games">${Array.from({ length: total }, (_, i) => {
+    const { courts, rest } = gameAt(T, i), scored = courts.filter((_, c) => T.scores?.[i + '_' + c]).length, full = scored === courts.length;
+    const state = full ? 'Finished' : scored ? `${scored} of ${courts.length} scored` : i < T.round ? 'Skipped' : i === T.round ? 'Playing now' : '';
+    return `<button class="game ${full ? 'full' : i < T.round ? 'skipped' : ''}" data-do="game" data-v="${i}" ${i === r ? 'aria-current="true"' : ''} aria-label="Game ${i + 1}. ${state ? state + '. ' : ''}${rest.length ? `Resting: ${rest.map(nm).join(', ')}` : 'Nobody rests'}"><span class="no">${i + 1}${full ? tick : i < T.round ? '<small>Skipped</small>' : ''}</span>${rest.length ? `<span class="off">${rest.map(p => `<i>${face(p)}</i>`).join('')}<span><small>Resting</small>${rest.length === 1 ? `<em>${nm(rest[0])}</em>` : ''}</span></span>` : ''}</button>`;
+  }).join('')}</nav>`;
+}
+// The next game that still needs a score, going back to skipped ones at the end.
+const nextGame = (r, total) => Array.from({ length: total - 1 }, (_, i) => (r + 1 + i) % total).find(i => !done(T, i));
+
 function live() {
-  const total = gamesFor(T, T.seats.length), r = Math.min(view ?? T.round, T.round), g = gameAt(T, r), now = r === T.round, h = isHost(), last = T.round === total - 1;
-  const arrow = d => `<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="${d}"/></svg>`;
-  return `<main class="live"><header class="top"><h1>${esc(T.name)}</h1>
-  <div class="nav"><button data-do="view" data-v="${r - 1}" aria-label="Previous game" ${r ? '' : 'disabled'}>${arrow('M13 3L6 10l7 7')}</button><b>Game ${r + 1} of ${total}</b><button data-do="view" data-v="${r + 1}" aria-label="Following game" ${now ? 'disabled' : ''}>${arrow('M7 3l7 7-7 7')}</button></div>
-  ${h ? `${last ? '' : '<button class="btn ghost" data-do="askfinish">Finish early</button>'}${now ? `<button class="btn" data-do="${last ? 'finish' : 'next'}" ${done(T, r) ? '' : 'disabled title="Add every score first"'}>${last ? 'Show the winners' : 'Next game'}</button>` : '<button class="btn" data-do="view" data-v="now">Back to current game</button>'}` : ''}</header>
+  const total = gamesFor(T, T.seats.length), h = isHost(), r = Math.min(h ? T.round : view ?? T.round, total - 1), g = gameAt(T, r), full = done(T, r), next = nextGame(r, total);
+  return `<main class="live"><header class="top"><h1>${esc(T.name)}</h1><b class="count">Game ${r + 1} of ${total}</b>
+  ${h ? `${full && next === undefined ? '' : '<button class="btn ghost" data-do="askfinish">Finish early</button>'}${full ? next === undefined ? '<button class="btn" data-do="finish">Show the winners</button>' : `<button class="btn" data-do="game" data-v="${next}">Next game</button>` : next === undefined ? '' : `<button class="btn alt" data-do="game" data-v="${next}">Skip for now</button>`}` : ''}</header>
+  ${gameStrip(r, total)}
   <section class="courts" style="--n:${g.courts.length}">${g.courts.map((f, c) => court(r, c, f)).join('')}</section>
   ${g.rest.length ? `<section class="rest"><h2>Resting</h2>${g.rest.map(p => `<div><span>${face(p)}</span>${nm(p)}</div>`).join('')}</section>` : ''}
   ${board('Leaderboard')}</main>`;
@@ -155,6 +169,7 @@ function render() {
     const d = old[e.dataset.pid] - e.getBoundingClientRect().top;
     if (Math.abs(d) > 2) { e.style.zIndex = d > 0 ? 2 : 1; e.animate([{ transform: `translateY(${d}px)` }, { transform: 'none' }], { duration: 1100, easing: 'cubic-bezier(.3,1.250,.5,1)' }); if (d > 0) e.classList.add('up'); }
   });
+  const on = $('.game[aria-current]'); if (on) on.parentNode.scrollLeft = on.offsetLeft - (on.parentNode.clientWidth - on.offsetWidth) / 2;
   const q = $('#qr'); if (q) drawQR(q);
 }
 let qrLib;
@@ -166,7 +181,7 @@ function drawQR(el) {
 /* ---------- Dialogs ---------- */
 let D = null;
 function scoreDialog(c) {
-  const r = Math.min(view ?? T.round, T.round), s = T.scores?.[r + '_' + c], f = gameAt(T, r).courts[c], a = s ? s.a : Math.ceil(T.points / 2);
+  const r = T.round, s = T.scores?.[r + '_' + c], f = gameAt(T, r).courts[c], a = s ? s.a : Math.ceil(T.points / 2);
   D = { kind: 'score', key: r + '_' + c, a };
   const side = (ps, k, l) => `<div class="big"><div class="duo">${ps.map(p => `<span>${face(p)}</span>`).join('')}</div><label for="s${k}">${ps.map(nm).join(' & ')}</label><div class="ctl"><button type="button" data-do="pt" data-d="${k === 'a' ? -1 : 1}" aria-label="One less for ${l}">−</button><input id="s${k}" type="number" inputmode="numeric" min="0" max="${T.points}"><button type="button" data-do="pt" data-d="${k === 'a' ? 1 : -1}" aria-label="One more for ${l}">+</button></div></div>`;
   dlg.innerHTML = `<form data-form="score"><h2>Court ${c + 1} score</h2><div class="vs">${side(f.slice(0, 2), 'a', 'first pair')}${side(f.slice(2), 'b', 'second pair')}</div><input type="range" id="sr" min="0" max="${T.points}" aria-label="Slide to share the points"><p class="note">The ${T.points} points are shared, so the other side fills in for you.</p>
@@ -194,8 +209,8 @@ const pickAvatar = f => { if (dlg.open) { D.avatar = f(D.avatar); D.name = $('#p
 
 const acts = {
   step({ k, d }) {
-    const src = id ? T : draft, [lo, hi] = LIMITS[k], v = Math.max(lo, Math.min(hi, src[k] + +d));
-    if (id) save({ [k]: v }); else { draft[k] = v; keep('draft', draft); render(); }
+    const src = id ? T : draft, many = k === 'players', [lo, hi] = many ? PLAYERS : LIMITS[k], v = Math.max(lo, Math.min(hi, (many ? sizeOf(src) : src[k]) + +d)), key = many ? 'games' : k, val = many ? v - 1 : v;
+    if (id) save({ [key]: val }); else { draft[key] = val; keep('draft', draft); render(); }
     app.querySelector(`[data-k="${k}"][data-d="${d}"]`)?.focus();
   },
   char: ({ v }) => pickAvatar(a => v + '-' + castAs(a, currentTheme).split('-')[1]),
@@ -206,19 +221,19 @@ const acts = {
   asplayer() { asPlayer = true; render(); }, astv() { asPlayer = false; editing = false; render(); },
   editme() { const me = T.players[myId()]; mine = { name: me.name, avatar: me.avatar }; editing = true; render(); },
   leave() { save({ ['players/' + myId()]: null }); },
-  fill() { const names = ['Holly', 'Jamal', 'Priya', 'Tom', 'Aisha', 'Callum', 'Sofia', 'Dev', 'Grace', 'Marco', 'Yuki', 'Ellie', 'Noah'].filter(n => !taken(n)).slice(0, Math.max(0, MAX - playersOf(T).length)), c = {};
+  fill() { const names = ['Holly', 'Jamal', 'Priya', 'Tom', 'Aisha', 'Callum', 'Sofia', 'Dev', 'Grace', 'Marco', 'Yuki', 'Ellie', 'Noah'].filter(n => !taken(n)).slice(0, Math.max(0, sizeOf(T) - playersOf(T).length)), c = {};
     names.forEach((n, i) => { const p = { name: n, avatar: spare(), at: Date.now() + i }; T.players = { ...T.players, ['t' + i + newId(6)]: p }; }); save({ players: T.players }); },
   start() {
-    const seats = playersOf(T).slice(0, MAX).map(p => p.pid);
+    const seats = playersOf(T).slice(0, sizeOf(T)).map(p => p.pid);
     rnd(seats.length).forEach((x, i) => { const j = i + x % (seats.length - i); [seats[i], seats[j]] = [seats[j], seats[i]]; });
-    view = null; save({ seats, status: 'live', round: 0, scores: null });
+    view = null; save({ seats, games: seats.length - 1, status: 'live', round: 0, scores: null });
   },
   score: ({ c }) => scoreDialog(+c), pt: ({ d }) => setA(D.a + +d),
   clear() { save({ ['scores/' + D.key]: null }); dlg.close(); },
   close: () => dlg.close(), edit: ({ v }) => editDialog(v),
   remove() { save({ ['players/' + D.pid]: null }); dlg.close(); },
-  view({ v }) { view = v === 'now' || +v >= T.round ? null : +v; render(); },
-  next() { view = null; save({ round: T.round + 1 }); },
+  // The host moves everyone to a game; anyone else just looks at it until the host moves on.
+  game({ v }) { if (isHost()) save({ round: +v }); else { view = +v === T.round ? null : +v; render(); } $(`.game[data-v="${v}"]`)?.focus({ preventScroll: true }); },
   naughty() { showAll = !showAll; render(); },
   askfinish() { dlg.innerHTML = `<h2>Finish now?</h2><p>The winner is whoever leads on average points. Courts without a score don’t count.</p><div class="acts"><button class="btn alt" data-do="close">Keep playing</button><button class="btn" data-do="finish">Finish tournament</button></div>`; dlg.showModal(); },
   finish() { dlg.close(); save({ status: 'done' }); }, reopen() { view = null; save({ status: 'live' }); }
@@ -242,7 +257,7 @@ const forms = {
   },
   add() {
     const el = $('#addname'), name = el.value.trim(), err = nameErr(name); if (err) return toast(err);
-    if (playersOf(T).length >= MAX) return toast('All 13 places are taken.');
+    if (playersOf(T).length >= sizeOf(T)) return toast(`All ${sizeOf(T)} places are taken. Add more in the settings.`);
     el.value = ''; save({ ['players/p' + newId(10)]: { name, avatar: spare(), at: store.now() } }); $('#addname')?.focus();
   },
   join() {
@@ -269,13 +284,13 @@ function go() {
   render();
   if (!id) return;
   let left = false; stop = () => left = true; // in case they leave before the connection is ready
-  connect().then(() => { if (!left) stop = store.watch(id, v => { T = tidy(v); render(); }); }).catch(e => { console.error(e); if (!left) app.innerHTML = '<main class="join"><section class="panel pick"><h1>Could not connect to Firebase</h1><p>Check your connection and refresh. If it keeps happening, check config.js, and that Anonymous sign-in and Realtime Database are switched on.</p></section></main>'; });
+  connect().then(() => { if (!left) stop = store.watch(id, v => { const was = T?.round; T = tidy(v); if (T?.round !== was) view = null; render(); }); }).catch(e => { console.error(e); if (!left) app.innerHTML = '<main class="join"><section class="panel pick"><h1>Could not connect to Firebase</h1><p>Check your connection and refresh. If it keeps happening, check config.js, and that Anonymous sign-in and Realtime Database are switched on.</p></section></main>'; });
 }
 addEventListener('hashchange', go);
 
 const cv = $('#snow'), cx = cv.getContext('2d'); let bits = [], dressed = '', rallyTime = 0;
 // Everyone who has joined takes a turn in the background match; regulars fill in until there are four.
-function onCourt() { const all = T ? playersOf(T).slice(0, MAX).map(p => p.avatar) : [], crew = THEMES.padel.crew; return all.length >= 4 ? all : [...all, ...crew].slice(0, 4); }
+function onCourt() { const all = T ? playersOf(T).slice(0, sizeOf(T)).map(p => p.avatar) : [], crew = THEMES.padel.crew; return all.length >= 4 ? all : [...all, ...crew].slice(0, 4); }
 const themeNow = () => T ? (Object.hasOwn(THEMES, T.theme) ? T.theme : 'christmas') : draft.theme;
 function dress() { // puts the current theme on the page; does nothing if it is already on
   currentTheme = themeNow(); if (dressed === currentTheme) return; dressed = currentTheme;
