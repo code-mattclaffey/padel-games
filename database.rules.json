@@ -11,14 +11,15 @@
         "courts": { ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 3" },
         "points": { ".validate": "newData.isNumber() && newData.val() >= 4 && newData.val() <= 99" },
         "games": { ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 13" },
-        "status": { ".validate": "newData.isString() && newData.val().matches(/^(lobby|live|done)$/)" },
-        "round": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 12" },
+        "status": { ".write": "auth != null && data.val() === 'live' && newData.val() === 'done'", ".validate": "newData.isString() && newData.val().matches(/^(lobby|live|done)$/)" },
+        "round": { ".write": "auth != null && newData.exists() && root.child('tournaments').child($id).child('status').val() === 'live'", ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 12" },
         "created": { ".validate": "newData.isNumber()" },
         "seats": {
           "$seat": { ".validate": "$seat.matches(/^([0-9]|1[0-2])$/) && newData.isString() && newData.val().length <= 128" }
         },
         "scores": {
           "$key": {
+            ".write": "auth != null && root.child('tournaments').child($id).child('status').val() === 'live'",
             ".validate": "$key.matches(/^([0-9]|1[0-2])_[0-2]$/) && newData.hasChildren(['a', 'b'])",
             "a": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 99" },
             "b": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 99" },

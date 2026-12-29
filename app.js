@@ -15,10 +15,12 @@ setTheme(draft.theme);
 let mine = { name: '', avatar: 'elf-1', ...recall('me', {}) };
 
 const isHost = () => T.host === store.uid && !asPlayer;
+// Which game this device is showing. The host's device is always on the current one.
+const shownGame = () => Math.min(isHost() ? T.round : view ?? T.round, gamesFor(T, T.seats.length) - 1);
 const myId = () => LIVE ? store.uid : 'visitor';
 let toastTimer;
 function toast(m) { $('#toast').textContent = m; clearTimeout(toastTimer); toastTimer = setTimeout(() => $('#toast').textContent = '', 4500); }
-function fail(e) { console.error(e); toast(/permission/i.test(e?.message + e?.code) ? 'That change was not allowed. Only the host can edit once the tournament has started.' : 'Could not save. Check the connection and try again.'); }
+function fail(e) { console.error(e); toast(/permission/i.test(e?.message + e?.code) ? 'That change was not allowed. Try it on the device that created the tournament.' : 'Could not save. Check the connection and try again.'); }
 const save = c => store.update(id, c).catch(fail);
 
 /* ---------- Tournament logic ---------- */
@@ -89,10 +91,10 @@ function board(title) {
 function court(r, c, four) {
   const s = T.scores?.[r + '_' + c], spots = [[27, 28.5], [73, 28.5], [27, 71.5], [73, 71.5]];
   const label = `Court ${c + 1}: ${four.slice(0, 2).map(nm).join(' and ')} against ${four.slice(2).map(nm).join(' and ')}. ${s ? `Score ${s.a} to ${s.b}. Edit score` : 'Add score'}`;
-  return `<button class="court" data-do="score" data-c="${c}" aria-label="${label}" ${isHost() ? '' : 'disabled'}><span class="lab">Court ${c + 1}${s ? '<span>Finished</span>' : ''}</span>
+  return `<button class="court" data-do="score" data-c="${c}" aria-label="${label}"><span class="lab">Court ${c + 1}${s ? '<span>Finished</span>' : ''}</span>
   <span class="turf"><span class="ln s1"></span><span class="ln s2"></span><span class="ln c"></span><span class="net"></span>
   ${four.map((p, i) => `<span class="pl" style="left:${spots[i][0]}%;top:${spots[i][1]}%"><span class="ring">${face(p)}</span><b>${nm(p)}</b></span>`).join('')}
-  ${s ? `<span class="sc ${s.a > s.b ? 'win' : ''}" style="top:44%">${s.a}</span><span class="sc ${s.b > s.a ? 'win' : ''}" style="top:56%">${s.b}</span>` : isHost() ? '<span class="tap">Add score</span>' : ''}</span></button>`;
+  ${s ? `<span class="sc ${s.a > s.b ? 'win' : ''}" style="top:44%">${s.a}</span><span class="sc ${s.b > s.a ? 'win' : ''}" style="top:56%">${s.b}</span>` : '<span class="tap">Add score</span>'}</span></button>`;
 }
 
 /* ---------- Screens ---------- */
@@ -139,9 +141,9 @@ function gameStrip(r, total) {
 const nextGame = (r, total) => Array.from({ length: total - 1 }, (_, i) => (r + 1 + i) % total).find(i => !done(T, i));
 
 function live() {
-  const total = gamesFor(T, T.seats.length), h = isHost(), r = Math.min(h ? T.round : view ?? T.round, total - 1), g = gameAt(T, r), full = done(T, r), next = nextGame(r, total);
+  const total = gamesFor(T, T.seats.length), h = isHost(), r = shownGame(), g = gameAt(T, r), full = done(T, r), next = nextGame(r, total);
   return `<main class="live"><header class="top"><h1>${esc(T.name)}</h1><b class="count">Game ${r + 1} of ${total}</b>
-  ${h ? `${full && next === undefined ? '' : '<button class="btn ghost" data-do="askfinish">Finish early</button>'}${full ? next === undefined ? '<button class="btn" data-do="finish">Show the winners</button>' : `<button class="btn" data-do="game" data-v="${next}">Next game</button>` : next === undefined ? '' : `<button class="btn alt" data-do="game" data-v="${next}">Skip for now</button>`}` : ''}</header>
+  ${!h || full && next === undefined ? '' : '<button class="btn ghost" data-do="askfinish">Finish early</button>'}${r !== T.round ? `<button class="btn alt" data-do="game" data-v="${T.round}">Back to current game</button>` : full ? next === undefined ? '<button class="btn" data-do="finish">Show the winners</button>' : `<button class="btn" data-do="advance" data-v="${next}">Next game</button>` : next === undefined || !h ? '' : `<button class="btn alt" data-do="game" data-v="${next}">Skip for now</button>`}</header>
   ${gameStrip(r, total)}
   <section class="courts" style="--n:${g.courts.length}">${g.courts.map((f, c) => court(r, c, f)).join('')}</section>
   ${g.rest.length ? `<section class="rest"><h2>Resting</h2>${g.rest.map(p => `<div><span>${face(p)}</span>${nm(p)}</div>`).join('')}</section>` : ''}
@@ -185,7 +187,7 @@ function drawQR(el) {
 /* ---------- Dialogs ---------- */
 let D = null;
 function scoreDialog(c) {
-  const r = T.round, s = T.scores?.[r + '_' + c], f = gameAt(T, r).courts[c], a = s ? s.a : Math.ceil(T.points / 2);
+  const r = shownGame(), s = T.scores?.[r + '_' + c], f = gameAt(T, r).courts[c], a = s ? s.a : Math.ceil(T.points / 2);
   D = { kind: 'score', key: r + '_' + c, a };
   const side = (ps, k, l) => `<div class="big"><div class="duo">${ps.map(p => `<span>${face(p)}</span>`).join('')}</div><label for="s${k}">${ps.map(nm).join(' & ')}</label><div class="ctl"><button type="button" data-do="pt" data-d="${k === 'a' ? -1 : 1}" aria-label="One less for ${l}">−</button><input id="s${k}" type="number" inputmode="numeric" min="0" max="${T.points}"><button type="button" data-do="pt" data-d="${k === 'a' ? 1 : -1}" aria-label="One more for ${l}">+</button></div></div>`;
   dlg.innerHTML = `<form data-form="score"><h2>Court ${c + 1} score</h2><div class="vs">${side(f.slice(0, 2), 'a', 'first pair')}${side(f.slice(2), 'b', 'second pair')}</div><input type="range" id="sr" min="0" max="${T.points}" aria-label="Slide to share the points"><p class="note">The ${T.points} points are shared, so the other side fills in for you.</p>
@@ -237,6 +239,8 @@ const acts = {
   clear() { save({ ['scores/' + D.key]: null }); dlg.close(); },
   close: () => dlg.close(), edit: ({ v }) => editDialog(v),
   remove() { save({ ['players/' + D.pid]: null }); dlg.close(); },
+  // Any device can move everyone on once a game's scores are in.
+  advance({ v }) { view = null; save({ round: +v }); },
   // The host moves everyone to a game; anyone else just looks at it until the host moves on.
   game({ v }) { if (isHost()) save({ round: +v }); else { view = +v === T.round ? null : +v; render(); } $(`.game[data-v="${v}"]`)?.focus({ preventScroll: true }); },
   naughty() { showAll = !showAll; render(); },
