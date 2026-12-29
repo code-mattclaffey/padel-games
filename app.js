@@ -1,7 +1,7 @@
 const $ = s => document.querySelector(s), app = $('#app'), dlg = $('#dlg');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const LIMITS = { courts: [1, 3], points: [4, 99], games: [1, 13] };
-// The host chooses players; the stored number is games, which is always one fewer.
+// The host chooses players. Until the start, the stored games number is always players minus one; Start then saves the real number of games.
 const PLAYERS = [4, 13], sizeOf = t => Math.max(PLAYERS[0], Math.min(PLAYERS[1], t.games + 1));
 const recall = (k, d) => { try { return JSON.parse(localStorage.getItem('xp:' + k)) ?? d; } catch { return d; } };
 const keep = (k, v) => { try { localStorage.setItem('xp:' + k, JSON.stringify(v)); } catch {} };
@@ -33,6 +33,8 @@ function tidy(t) {
 }
 const playersOf = t => Object.entries(t.players || {}).map(([pid, p]) => ({ pid, ...p })).sort((a, b) => a.at - b.at || (a.pid < b.pid ? -1 : 1));
 const courtsFor = (t, n) => Math.min(t.courts, Math.floor(n / 4));
+// One game per player when every court is full, one fewer when somebody rests.
+const gamesWith = (n, c) => n > c * 4 ? n - 1 : n;
 const gamesFor = (t, n) => Math.min(t.games, n === 13 ? 13 : 12);
 
 // Turns the stored seat order into { courts: [[a, b, c, d]], rest: [] } for one game.
@@ -101,7 +103,7 @@ function home() {
   <button class="btn">Create tournament</button>${last ? `<button type="button" class="link" data-do="resume">Carry on with ${esc(last.name)}</button>` : ''}</form></main>`;
 }
 
-const plan = (n, c) => `${n} players on ${c} court${c > 1 ? 's' : ''}, ${n - 1} games. ${n - c * 4 ? `${n - c * 4} rest${n - c * 4 > 1 ? '' : 's'} each game.` : 'Nobody rests.'}`;
+const plan = (n, c) => `${n} players on ${c} court${c > 1 ? 's' : ''}, ${gamesWith(n, c)} games. ${n - c * 4 ? `${n - c * 4} rest${n - c * 4 > 1 ? '' : 's'} each game.` : 'Nobody rests.'}`;
 function lobby() {
   const MAX = sizeOf(T), ps = playersOf(T), n = Math.min(ps.length, MAX), c = courtsFor(T, n);
   // Describe the tournament that was set up, not just the people who have joined so far.
@@ -228,7 +230,7 @@ const acts = {
   start() {
     const seats = playersOf(T).slice(0, sizeOf(T)).map(p => p.pid);
     rnd(seats.length).forEach((x, i) => { const j = i + x % (seats.length - i); [seats[i], seats[j]] = [seats[j], seats[i]]; });
-    view = null; save({ seats, games: seats.length - 1, status: 'live', round: 0, scores: null });
+    view = null; save({ seats, games: gamesWith(seats.length, courtsFor(T, seats.length)), status: 'live', round: 0, scores: null });
   },
   score: ({ c }) => scoreDialog(+c), pt: ({ d }) => setA(D.a + +d),
   clear() { save({ ['scores/' + D.key]: null }); dlg.close(); },

@@ -23,7 +23,7 @@ Browsers have to download the Firebase web config, so it is visible on the live 
 
 - Create the tournament on the browser connected to the TV and use that same browser all night, because it is the host.
 - Private windows forget the host when closed.
-- Choose how many players are coming; there is always one game fewer than players. If fewer turn up, the number of games follows when you press Start.
+- Choose how many players are coming; there is one game per player when nobody rests, and one fewer when somebody does. If fewer turn up, the number of games follows when you press Start.
 - The row at the top shows every game and who rests in it. Tap a game to switch to it, for example one where a late player is resting. Skipped games come back round at the end.
 - Players are ranked on average points per game, then wins, so resting costs nothing.
 - `schedule.js` holds the fair draws for 4 to 13 players on 1 to 3 courts.
