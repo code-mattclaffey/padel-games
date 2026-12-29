@@ -1,7 +1,7 @@
 const $ = s => document.querySelector(s), app = $('#app'), dlg = $('#dlg');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
-const LIMITS = { courts: [1, 3], points: [4, 99], games: [1, 13] };
-// The host chooses players. Until the start, the stored games number is always players minus one; Start then saves the real number of games.
+const LIMITS = { courts: [1, 3], points: [4, 99], games: [1, 24] };
+// The host chooses players. The stored number is games, which starts as players minus one. More can be added while playing.
 const PLAYERS = [4, 13], sizeOf = t => Math.max(PLAYERS[0], Math.min(PLAYERS[1], t.games + 1));
 const recall = (k, d) => { try { return JSON.parse(localStorage.getItem('xp:' + k)) ?? d; } catch { return d; } };
 const keep = (k, v) => { try { localStorage.setItem('xp:' + k, JSON.stringify(v)); } catch {} };
@@ -35,13 +35,14 @@ function tidy(t) {
 }
 const playersOf = t => Object.entries(t.players || {}).map(([pid, p]) => ({ pid, ...p })).sort((a, b) => a.at - b.at || (a.pid < b.pid ? -1 : 1));
 const courtsFor = (t, n) => Math.min(t.courts, Math.floor(n / 4));
-// One game per player when every court is full, one fewer when somebody rests.
-const gamesWith = (n, c) => n > c * 4 ? n - 1 : n;
-const gamesFor = (t, n) => Math.min(t.games, n === 13 ? 13 : 12);
+// One game fewer than players, so everyone partners everyone once when all courts are full.
+const gamesWith = n => n - 1;
+const drawFor = (t, n) => { const k = n + '-' + courtsFor(t, n); return ((t.created < DRAWS_IMPROVED && OLD_SCHEDULE[k]) || SCHEDULE[k]).split(' '); };
+const gamesFor = (t, n) => Math.min(t.games, drawFor(t, n).length);
 
 // Turns the stored seat order into { courts: [[a, b, c, d]], rest: [] } for one game.
 function gameAt(t, r) {
-  const n = t.seats.length, c = courtsFor(t, n), code = SCHEDULE[n + '-' + c].split(' ')[r];
+  const n = t.seats.length, c = courtsFor(t, n), code = drawFor(t, n)[r];
   const seats = [...code].map(ch => parseInt(ch, 16)), playing = seats.map(i => t.seats[i]);
   return { courts: Array.from({ length: c }, (_, i) => playing.slice(i * 4, i * 4 + 4)), rest: t.seats.filter(p => !playing.includes(p)) };
 }
@@ -105,7 +106,7 @@ function home() {
   <button class="btn">Create tournament</button>${last ? `<button type="button" class="link" data-do="resume">Carry on with ${esc(last.name)}</button>` : ''}</form></main>`;
 }
 
-const plan = (n, c) => `${n} players on ${c} court${c > 1 ? 's' : ''}, ${gamesWith(n, c)} games. ${n - c * 4 ? `${n - c * 4} rest${n - c * 4 > 1 ? '' : 's'} each game.` : 'Nobody rests.'}`;
+const plan = (n, c) => `${n} players on ${c} court${c > 1 ? 's' : ''}, ${gamesWith(n)} games. ${n - c * 4 ? `${n - c * 4} rest${n - c * 4 > 1 ? '' : 's'} each game.` : 'Nobody rests.'}`;
 function lobby() {
   const MAX = sizeOf(T), ps = playersOf(T), n = Math.min(ps.length, MAX), c = courtsFor(T, n);
   // Describe the tournament that was set up, not just the people who have joined so far.
@@ -135,7 +136,7 @@ function gameStrip(r, total) {
     const { courts, rest } = gameAt(T, i), scored = courts.filter((_, c) => T.scores?.[i + '_' + c]).length, full = scored === courts.length;
     const state = full ? 'Finished' : scored ? `${scored} of ${courts.length} scored` : i < T.round ? 'Skipped' : i === T.round ? 'Playing now' : '';
     return `<button class="game ${full ? 'full' : i < T.round ? 'skipped' : ''}" data-do="game" data-v="${i}" ${i === r ? 'aria-current="true"' : ''} aria-label="Game ${i + 1}. ${state ? state + '. ' : ''}${rest.length ? `Resting: ${rest.map(nm).join(', ')}` : 'Nobody rests'}"><span class="no">${i + 1}${full ? tick : i < T.round ? '<small>Skipped</small>' : ''}</span>${rest.length ? `<span class="off">${rest.map(p => `<i>${face(p)}</i>`).join('')}<span><small>Resting</small>${rest.length === 1 ? `<em>${nm(rest[0])}</em>` : ''}</span></span>` : ''}</button>`;
-  }).join('')}</nav>`;
+  }).join('')}${total < drawFor(T, T.seats.length).length ? '<button class="game more" data-do="askmore" aria-label="Add games"><span class="no">+</span></button>' : ''}</nav>`;
 }
 // The next game that still needs a score, going back to skipped ones at the end.
 const nextGame = (r, total) => Array.from({ length: total - 1 }, (_, i) => (r + 1 + i) % total).find(i => !done(T, i));
@@ -143,7 +144,7 @@ const nextGame = (r, total) => Array.from({ length: total - 1 }, (_, i) => (r + 
 function live() {
   const total = gamesFor(T, T.seats.length), h = isHost(), r = shownGame(), g = gameAt(T, r), full = done(T, r), next = nextGame(r, total);
   return `<main class="live"><header class="top"><h1>${esc(T.name)}</h1><b class="count">Game ${r + 1} of ${total}</b>
-  ${!h || full && next === undefined ? '' : '<button class="btn ghost" data-do="askfinish">Finish early</button>'}${r !== T.round ? `<button class="btn alt" data-do="game" data-v="${T.round}">Back to current game</button>` : full ? next === undefined ? '<button class="btn" data-do="finish">Show the winners</button>' : `<button class="btn" data-do="advance" data-v="${next}">Next game</button>` : next === undefined || !h ? '' : `<button class="btn alt" data-do="game" data-v="${next}">Skip for now</button>`}</header>
+  ${full && next === undefined ? '' : '<button class="btn ghost" data-do="askfinish">Finish early</button>'}${r !== T.round ? `<button class="btn alt" data-do="game" data-v="${T.round}">Back to current game</button>` : full ? next === undefined ? '<button class="btn" data-do="finish">Show the winners</button>' : `<button class="btn" data-do="advance" data-v="${next}">Next game</button>` : next === undefined || !h ? '' : `<button class="btn alt" data-do="game" data-v="${next}">Skip for now</button>`}</header>
   ${gameStrip(r, total)}
   <section class="courts" style="--n:${g.courts.length}">${g.courts.map((f, c) => court(r, c, f)).join('')}</section>
   ${g.rest.length ? `<section class="rest"><h2>Resting</h2>${g.rest.map(p => `<div><span>${face(p)}</span>${nm(p)}</div>`).join('')}</section>` : ''}
@@ -189,12 +190,18 @@ let D = null;
 function scoreDialog(c) {
   const r = shownGame(), s = T.scores?.[r + '_' + c], f = gameAt(T, r).courts[c], a = s ? s.a : Math.ceil(T.points / 2);
   D = { kind: 'score', key: r + '_' + c, a };
-  const side = (ps, k, l) => `<div class="big"><div class="duo">${ps.map(p => `<span>${face(p)}</span>`).join('')}</div><label for="s${k}">${ps.map(nm).join(' & ')}</label><div class="ctl"><button type="button" data-do="pt" data-d="${k === 'a' ? -1 : 1}" aria-label="One less for ${l}">−</button><input id="s${k}" type="number" inputmode="numeric" min="0" max="${T.points}"><button type="button" data-do="pt" data-d="${k === 'a' ? 1 : -1}" aria-label="One more for ${l}">+</button></div></div>`;
+  const side = (ps, k, l) => `<div class="big"><div class="duo">${ps.map(p => `<span>${face(p)}</span>`).join('')}</div><span>${ps.map(nm).join(' & ')}</span><div class="ctl"><button type="button" data-do="pt" data-d="${k === 'a' ? -1 : 1}" aria-label="One less for ${l}">−</button><output id="s${k}" aria-live="polite"></output><button type="button" data-do="pt" data-d="${k === 'a' ? 1 : -1}" aria-label="One more for ${l}">+</button></div></div>`;
   dlg.innerHTML = `<form data-form="score"><h2>Court ${c + 1} score</h2><div class="vs">${side(f.slice(0, 2), 'a', 'first pair')}${side(f.slice(2), 'b', 'second pair')}</div><input type="range" id="sr" min="0" max="${T.points}" aria-label="Slide to share the points"><p class="note">The ${T.points} points are shared, so the other side fills in for you.</p>
   <div class="acts">${s ? '<button type="button" class="link" data-do="clear">Clear score</button>' : ''}<button type="button" class="btn alt" data-do="close">Cancel</button><button class="btn">Save score</button></div></form>`;
-  setA(a); dlg.showModal(); $('#sa').focus(); $('#sa').select();
+  setA(a); dlg.showModal(); $('#sr').focus(); // a slider, so phones keep the keyboard away
 }
-function setA(v, skip) { D.a = Math.max(0, Math.min(T.points, Math.round(+v) || 0)); if (skip !== 'sa') $('#sa').value = D.a; if (skip !== 'sb') $('#sb').value = T.points - D.a; $('#sr').value = T.points - D.a; }
+function setA(v) { D.a = Math.max(0, Math.min(T.points, Math.round(+v) || 0)); $('#sa').value = D.a; $('#sb').value = T.points - D.a; $('#sr').value = T.points - D.a; }
+function moreDialog(n) {
+  const now = gamesFor(T, T.seats.length), most = drawFor(T, T.seats.length).length - now;
+  D = { kind: 'more', n: Math.max(1, Math.min(most, n)), now };
+  dlg.innerHTML = `<form data-form="more"><h2>Add games</h2><div class="step"><span>How many more?</span><div><button type="button" data-do="more" data-d="-1" aria-label="Fewer" ${D.n <= 1 ? 'disabled' : ''}>−</button><output>${D.n}</output><button type="button" data-do="more" data-d="1" aria-label="More" ${D.n >= most ? 'disabled' : ''}>+</button></div></div><p class="note">That makes ${now + D.n} games. All the scores so far stay, and some partners may repeat.</p><div class="acts"><button type="button" class="btn alt" data-do="close">Cancel</button><button class="btn">Add ${D.n} game${D.n > 1 ? 's' : ''}</button></div></form>`;
+  if (!dlg.open) dlg.showModal();
+}
 function editDialog(pid) {
   if (pid) D = { kind: 'player', pid, avatar: T.players[pid].avatar, name: T.players[pid].name };
   dlg.innerHTML = `<form class="pick" data-form="player"><label class="field">Name<input id="pname" maxlength="18" required value="${esc(D.name)}"></label>${picker(D.avatar)}<div class="acts"><button type="button" class="link" data-do="remove">Remove player</button><button type="button" class="btn alt" data-do="close">Cancel</button><button class="btn">Save player</button></div></form>`;
@@ -233,7 +240,7 @@ const acts = {
   start() {
     const seats = playersOf(T).slice(0, sizeOf(T)).map(p => p.pid);
     rnd(seats.length).forEach((x, i) => { const j = i + x % (seats.length - i); [seats[i], seats[j]] = [seats[j], seats[i]]; });
-    view = null; save({ seats, games: gamesWith(seats.length, courtsFor(T, seats.length)), status: 'live', round: 0, scores: null });
+    view = null; save({ seats, games: gamesWith(seats.length), status: 'live', round: 0, scores: null });
   },
   score: ({ c }) => scoreDialog(+c), pt: ({ d }) => setA(D.a + +d),
   clear() { save({ ['scores/' + D.key]: null }); dlg.close(); },
@@ -244,6 +251,7 @@ const acts = {
   // The host moves everyone to a game; anyone else just looks at it until the host moves on.
   game({ v }) { if (isHost()) save({ round: +v }); else { view = +v === T.round ? null : +v; render(); } $(`.game[data-v="${v}"]`)?.focus({ preventScroll: true }); },
   naughty() { showAll = !showAll; render(); },
+  askmore: () => moreDialog(1), more: ({ d }) => { moreDialog(D.n + +d); (dlg.querySelector(`[data-d="${d}"]:enabled`) || dlg.querySelector('.step button:enabled'))?.focus(); },
   askfinish() { dlg.innerHTML = `<h2>Finish now?</h2><p>The winner is whoever leads on average points. Courts without a score don’t count.</p><div class="acts"><button class="btn alt" data-do="close">Keep playing</button><button class="btn" data-do="finish">Finish tournament</button></div>`; dlg.showModal(); },
   finish() { dlg.close(); save({ status: 'done' }); }, reopen() { view = null; save({ status: 'live' }); }
 };
@@ -255,7 +263,7 @@ document.addEventListener('change', e => {
 });
 document.addEventListener('input', e => {
   const i = e.target.id, v = e.target.value;
-  if (i === 'sa') setA(v, 'sa'); else if (i === 'sb') setA(T.points - v, 'sb'); else if (i === 'sr') setA(T.points - v);
+  if (i === 'sr') setA(T.points - v);
   else if (i === 'tname') { draft.name = v; keep('draft', draft); } else if (i === 'jname') mine.name = v;
 });
 const forms = {
@@ -278,6 +286,7 @@ const forms = {
     const name = $('#pname').value.trim(), err = nameErr(name, D.pid); if (err) return toast(err);
     save({ ['players/' + D.pid + '/name']: name, ['players/' + D.pid + '/avatar']: D.avatar }); dlg.close();
   },
+  more() { store.update(id, { games: D.now + D.n }).catch(e => { console.error(e); toast('Could not add games. The Firebase rules may need updating.'); }); dlg.close(); },
   score() { save({ ['scores/' + D.key]: { a: D.a, b: T.points - D.a } }); dlg.close(); }
 };
 document.addEventListener('submit', e => { e.preventDefault(); forms[e.target.dataset.form]?.(); });

@@ -17,13 +17,13 @@ Open http://localhost:5173. This uses the live database. The Firebase settings a
 
 On Netlify, `scripts/write-config.mjs` writes `config.js` from `FIREBASE_API_KEY`, `FIREBASE_AUTH_DOMAIN`, `FIREBASE_DATABASE_URL`, `FIREBASE_PROJECT_ID` and `FIREBASE_APP_ID`.
 
-Browsers have to download the Firebase web config, so it is visible on the live site. The rules are what protect the data: once a tournament has started, anyone with its link can add scores, move to the next game and show the winners. Only the browser that created it can start it or change anything else, and players can only add or change themselves before it starts.
+Browsers have to download the Firebase web config, so it is visible on the live site. The rules are what protect the data: once a tournament has started, anyone with its link can add scores, move to the next game, add games and finish the tournament. Only the browser that created it can start it or change anything else, and players can only add or change themselves before it starts.
 
 ## Good to know
 
-- The browser that creates the tournament is the host. It starts the tournament, skips games and finishes early. Any device with the link can add scores, so a tablet by the courts works well.
+- The browser that creates the tournament is the host. It starts the tournament and skips games. Any device with the link can add scores, so a tablet by the courts works well.
 - Private windows forget the host when closed.
-- Choose how many players are coming; there is one game per player when nobody rests, and one fewer when somebody does. If fewer turn up, the number of games follows when you press Start.
+- Choose how many players are coming; there is always one game fewer than players. The + at the end of the games row adds more, up to 24. If fewer turn up, the number of games follows when you press Start.
 - The row at the top shows every game and who rests in it. Tap a game to switch to it, for example one where a late player is resting. Skipped games come back round at the end.
 - Players are ranked on average points per game, then wins, so resting costs nothing.
 - `schedule.js` holds the fair draws for 4 to 13 players on 1 to 3 courts.
