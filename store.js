@@ -45,6 +45,10 @@ const fireStore = (() => {
       const user = await new Promise(ok => { const off = firebase.auth().onAuthStateChanged(u => { off(); ok(u); }); });
       this.uid = (user || (await firebase.auth().signInAnonymously()).user).uid;
       db = firebase.database();
+      // Firebase marks a websocket as failed until it has settled, so a quick refresh or a dropped connection makes the next
+      // visit fall back to long polling. That loads scripts our Content-Security-Policy blocks, and the page never loads.
+      // Always use the websocket instead. This must run before the first ref().
+      db.INTERNAL.forceWebSockets();
     },
     create: (id, v) => ref(id).set(v),
     watch(id, cb) { const r = ref(id), f = s => cb(s.val()); r.on('value', f, e => fail(e)); return () => r.off('value', f); },

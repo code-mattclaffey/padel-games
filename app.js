@@ -219,6 +219,7 @@ const acts = {
   },
   char: ({ v }) => pickAvatar(a => v + '-' + castAs(a, currentTheme).split('-')[1]),
   tone: ({ v }) => pickAvatar(a => castAs(a, currentTheme).split('-')[0] + '-' + v),
+  reload: () => location.reload(),
   resume() { location.hash = recall('last').id; },
   new() { if (T) setTheme(themeNow()); location.hash = draft.theme; },
   copy: ({ v }) => navigator.clipboard.writeText(v).then(() => toast('Link copied'), () => toast('Could not copy. Select the link instead.')),
@@ -287,6 +288,9 @@ function go() {
   stop?.(); stop = null; id = next; T = undefined; view = null; asPlayer = editing = false; if (dlg.open) dlg.close();
   render();
   if (!id) return;
+  const slow = id; setTimeout(() => {
+    if (id === slow && T === undefined && !$('#app .panel')) app.innerHTML = '<main class="join"><section class="panel pick"><h1>Still connecting</h1><p>The tournament is safe. Check your signal or switch between Wi-Fi and mobile data, then try again.</p><button class="btn" data-do="reload">Try again</button></section></main>';
+  }, 10000);
   let left = false; stop = () => left = true; // in case they leave before the connection is ready
   connect().then(() => { if (!left) stop = store.watch(id, v => { const was = T?.round; T = tidy(v); if (T?.round !== was) view = null; render(); }); }).catch(e => { console.error(e); if (!left) app.innerHTML = '<main class="join"><section class="panel pick"><h1>Could not connect to Firebase</h1><p>Check your connection and refresh. If it keeps happening, check config.js, and that Anonymous sign-in and Realtime Database are switched on.</p></section></main>'; });
 }
