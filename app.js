@@ -104,10 +104,12 @@ function home() {
 const plan = (n, c) => `${n} players on ${c} court${c > 1 ? 's' : ''}, ${n - 1} games. ${n - c * 4 ? `${n - c * 4} rest${n - c * 4 > 1 ? '' : 's'} each game.` : 'Nobody rests.'}`;
 function lobby() {
   const MAX = sizeOf(T), ps = playersOf(T), n = Math.min(ps.length, MAX), c = courtsFor(T, n);
-  let sum = `Add ${4 - n} more to start.`;
-  if (n >= 4) sum = plan(n, c) + (T.courts > c ? ` You need ${(c + 1) * 4} players to fill another court.` : '');
+  // Describe the tournament that was set up, not just the people who have joined so far.
+  const full = courtsFor(T, MAX), sum = plan(MAX, full) + (T.courts > full ? ` You need ${(full + 1) * 4} players to fill another court.` : '');
+  const left = MAX - n, away = n - c * 4;
+  const wait = !left ? '' : `Waiting for ${left} more.${n < 4 ? '' : ` Start now with ${n} and you play on ${c} court${c > 1 ? 's' : ''}, with ${away || 'nobody'} resting each game.`}`;
   const url = location.href.split('#')[0] + '#' + id;
-  return `<main class="lobby"><header><div><h1>${esc(T.name)}</h1><p>${sum}</p></div><button class="btn" data-do="start" ${n < 4 ? 'disabled' : ''}>Start tournament</button></header>
+  return `<main class="lobby"><header><div><h1>${esc(T.name)}</h1><p>${sum}</p>${wait ? `<p class="wait">${wait}</p>` : ''}</div><button class="btn" data-do="start" ${n < 4 ? 'disabled' : ''}>Start tournament</button></header>
   <div class="lob"><div class="side"><section class="panel"><h2>Join in</h2>${LIVE ? `<div id="qr"></div><p class="url">${esc(url.replace(/^https?:\/\//, ''))}</p><button class="btn alt" data-do="copy" data-v="${esc(url)}">Copy link</button>`
     : `<p style="margin:10px 0 14px">Once Firebase is connected, a QR code and link show here so people can add themselves.</p><div class="acts" style="justify-content:flex-start;margin:0"><button class="btn alt" data-do="asplayer">Try the join screen</button><button class="btn alt" data-do="fill">Add test players</button></div>`}</section>
   <section class="panel setup">${themePicker(currentTheme)}${steppers(T)}</section></div>

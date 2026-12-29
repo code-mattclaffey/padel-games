@@ -164,3 +164,4 @@ input[type=range]{width:100%;height:44px;accent-color:var(--court)}
 .field select{appearance:none;cursor:pointer;background:var(--card) var(--arrow) no-repeat right 14px center/18px;padding-right:44px}
 .setup{display:grid;gap:14px;padding-block:20px}
 input::placeholder{color:var(--soft);opacity:1}
+.wait{margin-top:6px;font-weight:700}
